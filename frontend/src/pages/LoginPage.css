@@ -1,0 +1,241 @@
+﻿
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #f4f6fb;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 430px;
+  padding: 40px;
+  background: #ffffff;
+  border: 1px solid #e8eaf0;
+  border-radius: 16px;
+  box-shadow: 0 12px 40px rgba(20, 30, 60, 0.07);
+}
+
+.login-brand {
+  text-align: center;
+  margin-bottom: 36px;
+}
+
+.brand-icon {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 12px;
+  border-radius: 12px;
+  background: #315efb;
+  color: white;
+  font-size: 25px;
+  font-weight: 700;
+}
+
+.login-brand h1 {
+  margin: 0;
+  font-size: 24px;
+  color: #172033;
+}
+
+.login-brand p,
+.login-heading p {
+  color: #778096;
+  font-size: 14px;
+}
+
+.login-heading {
+  margin-bottom: 24px;
+}
+
+.login-heading h2 {
+  margin: 0;
+  color: #172033;
+  font-size: 22px;
+}
+
+.login-card form {
+  display: flex;
+  flex-direction: column;
+}
+
+.login-card label {
+  margin: 14px 0 7px;
+  color: #344054;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.login-card input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #dce1eb;
+  border-radius: 8px;
+  outline: none;
+  font-size: 14px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.login-card input:focus-visible {
+  border-color: #315efb;
+  box-shadow: 0 0 0 3px rgba(49, 94, 251, 0.12);
+}
+
+.login-card button {
+  margin-top: 24px;
+  padding: 13px;
+  border: none;
+  border-radius: 8px;
+  background: #315efb;
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.login-card button:hover:not(:disabled) {
+  background: #244bd4;
+}
+
+.login-card button:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.login-card button:focus-visible {
+  outline: 3px solid rgba(49, 94, 251, 0.3);
+  outline-offset: 3px;
+}
+
+.login-card button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.login-error {
+  margin-top: 16px;
+  padding: 11px;
+  border: 1px solid #ffd5d5;
+  border-radius: 8px;
+  background: #fff0f0;
+  color: #c62828;
+  font-size: 13px;
+}
+
+.login-footer {
+  margin: 28px 0 0;
+  text-align: center;
+  color: #98a0b1;
+  font-size: 12px;
+}
+
+@media (max-width: 480px) {
+  .login-page {
+    padding: 16px;
+  }
+
+  .login-card {
+    padding: 28px 22px;
+  }
+
+  .login-brand {
+    margin-bottom: 28px;
+  }
+}
+
+
+/* Login page theme support */
+
+.login-page {
+  background: var(--bg-primary);
+}
+
+.login-card {
+  background: var(--bg-secondary);
+  border-color: var(--border-color);
+}
+
+.login-brand h1,
+.login-heading h2 {
+  color: var(--text-primary);
+}
+
+.login-brand p,
+.login-heading p,
+.login-footer {
+  color: var(--text-muted);
+}
+
+.login-card label {
+  color: var(--text-secondary);
+}
+
+.login-card input {
+  background: var(--input-bg);
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+.login-card input::placeholder {
+  color: var(--text-muted);
+}
+
+.login-card input:focus-visible {
+  border-color: var(--accent-color);
+}
+
+.login-card button {
+  background: var(--accent-color);
+}
+
+.login-card button:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.login-error {
+  background: #3b2025;
+  border-color: #71343d;
+  color: #fca5a5;
+}
+
+/* Login page theme toggle */
+
+.login-theme-toggle {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.login-theme-toggle:hover {
+  background: var(--bg-tertiary);
+}
+
+.login-theme-toggle:focus-visible {
+  outline: 3px solid var(--accent-color);
+  outline-offset: 3px;
+}
+
+.login-page {
+  position: relative;
+}
+
+@media (max-width: 480px) {
+  .login-theme-toggle {
+    top: 12px;
+    right: 12px;
+    padding: 8px 10px;
+  }
+}
