@@ -1,205 +1,178 @@
-﻿# Docs Copilot
+# Docs Copilot
 
-**An AI-powered, multi-tenant documentation knowledge discovery platform built with FastAPI, React, PostgreSQL, and Retrieval-Augmented Generation (RAG).**
+**An AI-powered, multi-tenant documentation knowledge discovery platform built with FastAPI, React, PostgreSQL (`pgvector`), and Retrieval-Augmented Generation (RAG).**
 
-Docs Copilot allows users to ingest documentation from URLs and interact with its content through an AI-powered conversational interface. It combines semantic retrieval, hybrid search, reranking, and contextual compression to generate context-grounded answers.
+Docs Copilot lets organizations ingest documentation from web URLs, uploaded files (`.pdf`, `.txt`, `.md`, `.docx`, `.csv`, `.xlsx`, `.pptx`), and pasted notes, then ask questions in a real-time streaming chat interface grounded strictly in retrieved sources.
+
+---
 
 ## Key Features
 
-- **URL-based Document Ingestion:** Fetch and process documentation from web URLs.
-- **Document Processing:** Extract content, split documents into manageable chunks, and generate embeddings.
-- **Hybrid Retrieval:** Combine semantic vector search and keyword-based retrieval.
-- **RAG Pipeline:** Use query rewriting, Reciprocal Rank Fusion (RRF), cross-encoder reranking, and contextual compression.
-- **AI-Powered Conversations:** Generate responses grounded in retrieved documentation using Groq-hosted language models.
-- **Authentication:** JWT-based authentication and password hashing.
-- **Multi-Tenant Architecture:** Organization-level data isolation.
-- **Conversation Management:** Maintain conversations and message history.
-- **Database Migrations:** Manage schema changes using Alembic.
+- **Multi-Source Document Ingestion**
+  - **Web URLs:** Ingest single URLs or bulk batches (up to 20 URLs) with SSRF validation.
+  - **File Uploads:** Drag-and-drop or multi-select up to 10 files at once (max `50 MB` per file, up to `500` PDF pages) across **`.pdf`**, **`.txt`**, **`.md`**, **`.docx`**, **`.csv`**, **`.xlsx`**, and **`.pptx`**.
+  - **Paste Text / Notes:** Directly ingest meeting notes, runbooks, or Markdown snippets without creating a file.
+- **Format-Aware Extraction & Chunking**
+  - Strips repeated running headers/footers on multi-page PDFs.
+  - Converts `.csv` and `.xlsx` rows into self-contained `Header: Value` records (with sheet context) and `.pptx` slides into structured slide + speaker-note blocks.
+  - Preserves fenced code blocks and line boundaries during chunking.
+- **Hybrid RAG Pipeline**
+  - Conversation-aware query rewriting.
+  - Hybrid semantic (`pgvector` cosine similarity with `all-MiniLM-L6-v2`) + PostgreSQL full-text (`TSVECTOR`) search fused via Reciprocal Rank Fusion (RRF).
+  - Cross-Encoder reranking (`cross-encoder/ms-marco-MiniLM-L-6-v2`), relevance threshold filtering, and sentence deduplication.
+  - Grounded generation via Groq (`ChatGroq`) with automatic primary-to-fallback model failover.
+- **Real-Time Streaming Responses (SSE)**
+  - Incremental token-by-token streaming over Server-Sent Events (`/api/v1/conversations/{conversation_id}/messages/stream`), rendering GitHub-Flavored Markdown tables and citations live.
+- **Multi-Tenant Auth, Team Invitations & Sign-Up**
+  - JWT authentication with Argon2 password hashing and strict organization-level isolation.
+  - Admin-only **Team Invites** UI to generate one-time invitation tokens and shareable `/?invite=...` sign-up links, plus an invitation registration flow on the login screen.
+  - Light and dark theme support across all pages.
+
+---
 
 ## Technology Stack
 
 | Component | Technologies |
-|---|---|
-| Frontend | React 19, TypeScript, Vite |
-| Backend | Python, FastAPI |
-| Database | PostgreSQL, SQLAlchemy |
-| Vector Search | pgvector |
-| Migrations | Alembic |
-| LLM Provider | Groq |
-| Retrieval | Hybrid Search, RRF, Cross-Encoder Reranking |
-| Authentication | JWT, Argon2 |
-| Testing | pytest |
+| --- | --- |
+| Frontend | React 19, TypeScript, Vite, `react-markdown`, `remark-gfm` |
+| Backend | Python 3.12, FastAPI, Pydantic Settings, SQLAlchemy 2 |
+| Database & Vector Search | PostgreSQL, `pgvector`, `TSVECTOR`, Alembic |
+| Embeddings & Reranking | `sentence-transformers` (`all-MiniLM-L6-v2`, `ms-marco-MiniLM-L-6-v2`), CPU PyTorch |
+| Document Parsers | `pypdf`, `python-docx`, `openpyxl`, `python-pptx`, `beautifulsoup4` |
+| LLM Provider | Groq (`langchain-groq`) |
+| Authentication | JWT (`PyJWT`), Argon2 (`pwdlib` / `argon2-cffi`) |
+| Deployment & Testing | Docker, Nginx, Render (`render.yaml`), `pytest` |
+
+---
 
 ## Architecture
 
 ```text
-                  User
-                   |
-                   v
-          React + TypeScript
-                   |
-              REST API
-                   |
-                   v
-             FastAPI Backend
-                   |
-        +----------+----------+
-        |          |          |
-        v          v          v
-   Authentication  RAG     Conversations
-        |          |
-        |          v
-        |    Query Rewriting
-        |          |
-        |          v
-        |    Hybrid Retrieval
-        |          |
-        |          v
-        |    RRF + Reranking
-        |          |
-        |          v
-        |    Context Compression
-        |          |
-        |          v
-        |       Groq LLM
-        |          |
-        +----------+
-                   |
-                   v
-          PostgreSQL + pgvector
+                  User (React + TypeScript)
+                             |
+                REST API + SSE Streaming
+                             |
+                             v
+                      FastAPI Backend
+                             |
+        +--------------------+--------------------+
+        |                    |                    |
+        v                    v                    v
+  Auth & Invites        Ingestion               RAG Chat
+  (JWT, Roles)      (URL / Files / Text)    (Rewrite -> Hybrid RRF
+                             |               -> Cross-Encoder Rerank
+                             v               -> Groq SSE Stream)
+                     Chunk + Embed                |
+                             |                    |
+                             +---------+----------+
+                                       |
+                                       v
+                            PostgreSQL + pgvector
 ```
+
+---
 
 ## Project Structure
 
 ```text
 docs-copilot/
 ├── backend/
+│   ├── alembic/                  # Database migrations
 │   ├── app/
-│   │   ├── agent/
-│   │   ├── api/
-│   │   ├── core/
-│   │   ├── db/
-│   │   ├── ingestion/
-│   │   ├── retrieval/
-│   │   ├── schemas/
-│   │   └── services/
-│   ├── alembic/
-│   ├── tests/
+│   │   ├── api/v1/endpoints/     # Auth, users, invitations, documents, search, conversations, messages
+│   │   ├── core/                 # Settings, auth dependencies, password/JWT security
+│   │   ├── db/                   # SQLAlchemy base, session, ORM models
+│   │   ├── schemas/              # Pydantic request/response schemas
+│   │   ├── services/             # Ingestion, file loaders, chunker, retrieval, reranking, LLM
+│   │   └── main.py               # FastAPI app, CORS, health & /auth/me endpoints
+│   ├── scripts/
+│   │   ├── bootstrap_admin.py    # Create initial organization & admin user
+│   │   └── ensure_pgvector.py    # Enable pgvector extension before migrations
+│   ├── tests/                    # pytest unit & API tests
+│   ├── alembic.ini
 │   ├── requirements.txt
 │   └── .env.example
-│
 ├── frontend/
 │   ├── src/
-│   │   ├── api/
-│   │   ├── context/
-│   │   ├── pages/
-│   │   └── types/
+│   │   ├── api/                  # Fetch & SSE streaming clients
+│   │   ├── context/              # AuthContext, ThemeContext
+│   │   ├── pages/                # LoginPage, ChatPage, DocumentsPage, InvitationsPage
+│   │   └── types/                # TypeScript domain models
 │   ├── package.json
 │   └── .env.example
-│
 ├── docker/
-├── evaluation/
-├── docker-compose.yml
+│   ├── backend.Dockerfile        # CPU-only PyTorch + pre-cached HF models + Alembic + Uvicorn
+│   ├── frontend.Dockerfile       # Multi-stage Node build -> Nginx Alpine
+│   └── frontend-nginx.conf.template
+├── docker-compose.yml            # Local Postgres (pgvector) + backend + frontend
+├── render.yaml                   # Render Blueprint specification
 └── README.md
 ```
 
-## Prerequisites
+---
+
+## Local Development Setup
+
+### Prerequisites
 
 - Python 3.12
-- Node.js and npm
-- PostgreSQL with the pgvector extension
+- Node.js (v20+) and npm
+- PostgreSQL with the `pgvector` extension
 - Groq API key
-
-## Getting Started
 
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/docs-copilot.git
-cd docs-copilot
+git clone https://github.com/Shubham23011/Docs-Copilot.git
+cd Docs-Copilot
 ```
 
-### 2. Configure the backend
+### 2. Configure PostgreSQL
 
-```bash
-cd backend
-python -m venv venv
-```
-
-Activate the virtual environment.
-
-**Windows PowerShell:**
-
-```powershell
-.\venv\Scripts\Activate.ps1
-```
-
-Install dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-Create the environment file:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-Configure the following variables in `backend/.env`:
-
-```env
-APP_NAME=Docs Copilot
-DATABASE_URL=postgresql://username:password@localhost:5432/docs_copilot
-GROQ_API_KEY=your_groq_api_key
-GROQ_PRIMARY_MODEL=openai/gpt-oss-120b
-GROQ_FALLBACK_MODEL=openai/gpt-oss-20b
-JWT_SECRET_KEY=your_random_secret_at_least_32_characters
-```
-
-Replace the database credentials, Groq API key, and JWT secret with your own values.
-
-### 3. Configure PostgreSQL
-
-Create a PostgreSQL database named `docs_copilot`.
-
-Ensure that the pgvector extension is installed and enabled in the database:
+Create a PostgreSQL database named `docs_copilot` and enable `pgvector`:
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS vector;
 ```
 
-### 4. Run database migrations
+### 3. Configure & start the backend
 
-From the `backend` directory:
-
-```bash
-alembic upgrade head
+```powershell
+cd backend
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+Copy-Item .env.example .env
 ```
 
-### 5. Start the backend
+Edit `backend/.env`:
 
-From the `backend` directory:
+```env
+APP_NAME=Docs Copilot
+DATABASE_URL=postgresql://username:password@localhost:5432/docs_copilot
+CORS_ORIGINS=http://localhost:5173
+GROQ_API_KEY=your_groq_api_key_here
+GROQ_PRIMARY_MODEL=openai/gpt-oss-120b
+GROQ_FALLBACK_MODEL=openai/gpt-oss-20b
+JWT_SECRET_KEY=replace_with_a_random_secret_at_least_32_characters
+```
 
-```bash
+Run migrations, create an initial admin user, and start the API server:
+
+```powershell
+python -m scripts.ensure_pgvector
+alembic upgrade head
+python -m scripts.bootstrap_admin --org-name "My Organization" --email "admin@company.com" --password "YourStrongPassword123"
 uvicorn app.main:app --reload
 ```
 
-The backend API will be available at:
+- API: `http://localhost:8000`
+- Swagger Docs: `http://localhost:8000/docs`
+- Health Check: `http://localhost:8000/health`
 
-`http://localhost:8000`
+### 4. Configure & start the frontend
 
-Interactive API documentation:
-
-`http://localhost:8000/docs`
-
-Health endpoint:
-
-`http://localhost:8000/health`
-
-### 6. Start the frontend
-
-Open another terminal:
+In a second terminal:
 
 ```bash
 cd frontend
@@ -207,50 +180,97 @@ npm install
 npm run dev
 ```
 
-The frontend will be available at:
+- Frontend: `http://localhost:5173`
+- Defaults to `http://localhost:8000/api/v1` (override via `frontend/.env` using `VITE_API_BASE_URL`).
 
-`http://localhost:5173`
+---
 
-The frontend uses `http://localhost:8000/api/v1` as its default API base URL. To override it, create a frontend `.env` file containing:
+## Docker & Render Deployment
 
-```env
-VITE_API_BASE_URL=http://localhost:8000/api/v1
+### Option 1: Local Docker Compose
+
+Ensure `GROQ_API_KEY` is exported in your shell (or placed in a root `.env` file), then run:
+
+```bash
+docker compose up --build
 ```
 
-## Running Tests
+- Frontend: `http://localhost`
+- Backend API: `http://localhost:8000`
+- Bootstrap an admin user inside the running backend container:
 
-From the backend directory, activate the virtual environment and run:
+```bash
+docker compose exec backend python -m scripts.bootstrap_admin --org-name "My Organization" --email "admin@company.com" --password "YourStrongPassword123"
+```
+
+### Option 2: Render (Docker Web Services + Neon PostgreSQL)
+
+1. **Database (`pgvector`):** Create a PostgreSQL database (for example on [Neon](https://neon.tech) or Render PostgreSQL) and copy the direct `postgresql://...` connection string.
+2. **Backend Web Service (`docs-copilot-api`):**
+   - **Runtime:** `Docker`
+   - **Root Directory:** *(leave blank)*
+   - **Dockerfile Path:** `docker/backend.Dockerfile`
+   - **Health Check Path:** `/health`
+   - **Recommended RAM:** At least `2 GB` (e.g. Render `Standard`) for PyTorch + embedding/reranker models.
+   - **Environment Variables:** `DATABASE_URL`, `GROQ_API_KEY`, `GROQ_PRIMARY_MODEL`, `GROQ_FALLBACK_MODEL`, `JWT_SECRET_KEY`, and `CORS_ORIGINS` (set to your frontend URL once deployed).
+3. **Frontend Web Service (`docs-copilot-web`):**
+   - **Runtime:** `Docker`
+   - **Root Directory:** *(leave blank)*
+   - **Dockerfile Path:** `docker/frontend.Dockerfile`
+   - **Health Check Path:** `/health`
+   - **Environment Variable (set before build):** `VITE_API_BASE_URL=https://<your-backend>.onrender.com/api/v1`
+4. **Update CORS & Bootstrap Admin:**
+   - Set `CORS_ORIGINS=https://<your-frontend>.onrender.com` on `docs-copilot-api`.
+   - Seed your first admin account via Render Shell (or locally by temporarily setting `DATABASE_URL` to your cloud Postgres URL):
+
+   ```bash
+   python -m scripts.bootstrap_admin --org-name "My Organization" --email "admin@company.com" --password "YourStrongPassword123"
+   ```
+
+*(You can also deploy directly from [render.yaml](render.yaml) via **New → Blueprint** in Render.)*
+
+---
+
+## Running Tests & Checks
+
+From `backend/`:
 
 ```bash
 python -m pytest tests/ -v
 ```
 
+From `frontend/`:
+
+```bash
+npm run build
+npm run lint
+```
+
+---
+
 ## API Overview
 
-The backend exposes versioned REST API endpoints under `/api/v1`.
+All application endpoints are mounted under `/api/v1` (alongside `/` and `/health`):
 
-The API includes functionality for:
+- **Auth:** `POST /api/v1/auth/login`, `GET /api/v1/auth/me`
+- **Invitations & Users:** `GET /api/v1/invitations`, `POST /api/v1/invitations`, `POST /api/v1/users`
+- **Documents:** `GET /api/v1/documents`, `GET /api/v1/documents/{id}`, `DELETE /api/v1/documents/{id}`, `POST /api/v1/documents/ingest`, `POST /api/v1/documents/ingest/bulk`, `POST /api/v1/documents/ingest/files`, `POST /api/v1/documents/ingest/text`
+- **Search:** `POST /api/v1/search`
+- **Conversations & Messages:** `GET /api/v1/conversations`, `POST /api/v1/conversations`, `DELETE /api/v1/conversations/{id}`, `GET /api/v1/conversations/{id}/messages`, `POST /api/v1/conversations/{id}/messages`, `POST /api/v1/conversations/{id}/messages/stream`
 
-- Authentication
-- Document ingestion and management
-- Search
-- Conversations and messages
-- User management
-- Invitations
-
-Visit `/docs` while the backend is running to explore the available endpoints.
+---
 
 ## Security Notes
 
-- Keep API keys, database credentials, and JWT secrets out of version control.
-- Use `.env` files for local configuration.
-- Do not commit production credentials or private configuration files.
+- Keep `.env` files, `GROQ_API_KEY`, `DATABASE_URL`, and `JWT_SECRET_KEY` out of version control.
+- Always configure `CORS_ORIGINS` strictly to your deployed frontend origin(s) in production.
 
 ## Future Enhancements
 
-- Support for additional document formats such as PDF, Markdown, and plain text.
-- Further improvements to retrieval evaluation and response quality.
-- Expanded deployment and observability capabilities.
+- OCR support for scanned PDFs and image uploads.
+- Sitemap / recursive docs-portal crawler and `.zip` archive ingestion.
+- LangSmith tracing integration for per-stage RAG latency and quality observability.
+- Persisting cited chunk sources per message across conversation reloads.
 
 ---
 
