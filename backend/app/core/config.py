@@ -30,6 +30,11 @@ class Settings(BaseSettings):
         le=5,
     )
 
+    HF_API_TOKEN: str = ""
+    USE_LOCAL_MODELS: bool | None = None
+    HF_EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
+    HF_RERANKER_MODEL: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+
     JWT_SECRET_KEY: str
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(
@@ -54,6 +59,13 @@ class Settings(BaseSettings):
             if origin.strip()
         ]
         return origins or ["http://localhost:5173"]
+
+    @property
+    def use_remote_hf_inference(self) -> bool:
+        """Use Hugging Face Inference API when enabled or when HF_API_TOKEN is set."""
+        if self.USE_LOCAL_MODELS is not None:
+            return not self.USE_LOCAL_MODELS
+        return bool(self.HF_API_TOKEN.strip())
 
     model_config = SettingsConfigDict(
         env_file=".env",
