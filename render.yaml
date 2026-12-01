@@ -19,8 +19,8 @@ services:
           property: connectionString
       - key: GROQ_API_KEY
         sync: false
-      - key: HF_API_TOKEN
-        sync: false # Required in slim Docker image for remote 384-dim embeddings & reranking
+      - key: GEMINI_API_KEY
+        sync: false # Free Google AI Studio key for 384-dim remote embeddings on 512 MB RAM
       - key: GROQ_PRIMARY_MODEL
         value: openai/gpt-oss-120b
       - key: GROQ_FALLBACK_MODEL

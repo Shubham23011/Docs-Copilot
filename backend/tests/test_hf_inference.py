@@ -2,6 +2,9 @@ import math
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import httpx
+import pytest
+
 from app.core.config import Settings
 from app.services.embedding_service import generate_embeddings
 from app.services.hf_inference import post_hf_inference
@@ -86,6 +89,7 @@ def test_generate_embeddings_uses_remote_hf_batches_and_normalizes():
         ) as mock_hf,
         patch("app.services.embedding_service.get_embedding_model") as mock_local,
     ):
+        mock_settings.use_remote_gemini_embeddings = False
         mock_settings.use_remote_hf_inference = True
         mock_settings.HF_EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
@@ -117,6 +121,7 @@ def test_rerank_chunks_uses_remote_hf_and_falls_back_cleanly():
         ),
         patch("app.services.reranking_service.get_reranker") as mock_local,
     ):
+        mock_settings.use_remote_gemini_embeddings = False
         mock_settings.use_remote_hf_inference = True
         mock_settings.HF_RERANKER_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 
@@ -134,6 +139,7 @@ def test_rerank_chunks_uses_remote_hf_and_falls_back_cleanly():
             side_effect=RuntimeError("HF timeout"),
         ),
     ):
+        mock_settings.use_remote_gemini_embeddings = False
         mock_settings.use_remote_hf_inference = True
         mock_settings.HF_RERANKER_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 
@@ -141,3 +147,56 @@ def test_rerank_chunks_uses_remote_hf_and_falls_back_cleanly():
 
     assert [c["chunk_id"] for c in fallback] == ["1", "2"]
     assert fallback[0]["rerank_score"] is None
+
+
+def test_post_hf_inference_translates_402_to_clear_value_error():
+    req = httpx.Request("POST", "https://router.huggingface.co/hf-inference/models/test")
+    resp = httpx.Response(402, request=req)
+    http_err = httpx.HTTPStatusError("Payment Required", request=req, response=resp)
+
+    fake_response = SimpleNamespace(
+        status_code=402,
+        raise_for_status=MagicMock(side_effect=http_err),
+    )
+
+    with (
+        patch("app.services.hf_inference.settings") as mock_settings,
+        patch("app.services.hf_inference.httpx.post", return_value=fake_response),
+    ):
+        mock_settings.HF_API_TOKEN = "hf_test"
+        with pytest.raises(ValueError, match="HTTP 402"):
+            post_hf_inference("sentence-transformers/all-MiniLM-L6-v2", {"inputs": ["hi"]})
+
+
+def test_generate_embeddings_uses_gemini_api_and_normalizes():
+    fake_json = {
+        "embeddings": [
+            {"values": [3.0, 4.0] + [0.0] * 382},
+            {"values": [0.0, 5.0] + [0.0] * 382},
+        ]
+    }
+    fake_response = SimpleNamespace(
+        status_code=200,
+        raise_for_status=MagicMock(),
+        json=lambda: fake_json,
+    )
+
+    with (
+        patch("app.services.embedding_service.settings") as mock_settings,
+        patch("app.services.embedding_service.httpx.post", return_value=fake_response) as mock_post,
+        patch("app.services.embedding_service.get_embedding_model") as mock_local,
+    ):
+        mock_settings.use_remote_gemini_embeddings = True
+        mock_settings.GEMINI_API_KEY = "AIza-test-key"
+        mock_settings.GEMINI_EMBEDDING_MODEL = "gemini-embedding-001"
+
+        embeddings = generate_embeddings(["hello", "world"])
+
+    mock_local.assert_not_called()
+    assert len(embeddings) == 2
+    assert math.isclose(embeddings[0][0], 0.6, rel_tol=1e-6)
+    assert math.isclose(embeddings[0][1], 0.8, rel_tol=1e-6)
+    assert math.isclose(embeddings[1][1], 1.0, rel_tol=1e-6)
+    assert "gemini-embedding-001:batchEmbedContents" in mock_post.call_args.args[0]
+    assert mock_post.call_args.kwargs["headers"] == {"x-goog-api-key": "AIza-test-key"}
+    assert mock_post.call_args.kwargs["json"]["requests"][0]["outputDimensionality"] == 384

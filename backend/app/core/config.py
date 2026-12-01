@@ -31,9 +31,11 @@ class Settings(BaseSettings):
     )
 
     HF_API_TOKEN: str = ""
+    GEMINI_API_KEY: str = ""
     USE_LOCAL_MODELS: bool | None = None
     HF_EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
     HF_RERANKER_MODEL: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
 
     JWT_SECRET_KEY: str
     JWT_ALGORITHM: str = "HS256"
@@ -61,10 +63,23 @@ class Settings(BaseSettings):
         return origins or ["http://localhost:5173"]
 
     @property
+    def use_remote_gemini_embeddings(self) -> bool:
+        """Use Google Gemini free-tier embeddings when GEMINI_API_KEY is configured."""
+        if self.USE_LOCAL_MODELS is True:
+            return False
+        if self.USE_LOCAL_MODELS is False:
+            return bool(self.GEMINI_API_KEY.strip())
+        return bool(self.GEMINI_API_KEY.strip())
+
+    @property
     def use_remote_hf_inference(self) -> bool:
         """Use Hugging Face Inference API when enabled or when HF_API_TOKEN is set."""
-        if self.USE_LOCAL_MODELS is not None:
-            return not self.USE_LOCAL_MODELS
+        if self.USE_LOCAL_MODELS is True:
+            return False
+        if self.use_remote_gemini_embeddings:
+            return False
+        if self.USE_LOCAL_MODELS is False:
+            return True
         return bool(self.HF_API_TOKEN.strip())
 
     model_config = SettingsConfigDict(

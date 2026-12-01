@@ -1,6 +1,9 @@
 ﻿
 import math
+import time
 from functools import lru_cache
+
+import httpx
 
 from app.core.config import settings
 from app.services.hf_inference import post_hf_inference
@@ -8,7 +11,11 @@ from app.services.hf_inference import post_hf_inference
 
 MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 HF_EMBEDDING_BATCH_SIZE = 32
+GEMINI_EMBEDDING_BATCH_SIZE = 64
 EMBEDDING_DIMENSION = 384
+GEMINI_BATCH_EMBED_URL = (
+    "https://generativelanguage.googleapis.com/v1beta/models/{model}:batchEmbedContents"
+)
 
 
 @lru_cache(maxsize=1)
@@ -18,7 +25,7 @@ def get_embedding_model():
         from sentence_transformers import SentenceTransformer
     except ImportError as exc:
         raise RuntimeError(
-            "sentence-transformers is not installed. Set HF_API_TOKEN for remote embeddings."
+            "sentence-transformers is not installed. Set GEMINI_API_KEY or HF_API_TOKEN for remote embeddings."
         ) from exc
 
     return SentenceTransformer(MODEL_NAME)
@@ -73,11 +80,74 @@ def _generate_hf_embeddings(texts: list[str]) -> list[list[float]]:
     return all_embeddings
 
 
+def _generate_gemini_embeddings(texts: list[str]) -> list[list[float]]:
+    api_key = settings.GEMINI_API_KEY.strip()
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY is required for Gemini embeddings.")
+
+    url = GEMINI_BATCH_EMBED_URL.format(model=settings.GEMINI_EMBEDDING_MODEL)
+    headers = {"x-goog-api-key": api_key}
+    model_name = f"models/{settings.GEMINI_EMBEDDING_MODEL}"
+    all_embeddings: list[list[float]] = []
+
+    for start in range(0, len(texts), GEMINI_EMBEDDING_BATCH_SIZE):
+        batch = texts[start : start + GEMINI_EMBEDDING_BATCH_SIZE]
+        body = {
+            "requests": [
+                {
+                    "model": model_name,
+                    "outputDimensionality": EMBEDDING_DIMENSION,
+                    "content": {"parts": [{"text": text}]},
+                }
+                for text in batch
+            ]
+        }
+
+        payload = None
+        for attempt in range(3):
+            response = httpx.post(url, json=body, headers=headers, timeout=30.0)
+            if response.status_code in (429, 503) and attempt < 2:
+                time.sleep(2.0 * (attempt + 1))
+                continue
+
+            try:
+                response.raise_for_status()
+            except httpx.HTTPStatusError as exc:
+                status_code = exc.response.status_code
+                if status_code in (400, 401, 403):
+                    raise ValueError(
+                        f"Gemini Embedding API rejected request (HTTP {status_code}). Check GEMINI_API_KEY."
+                    ) from exc
+                if status_code == 429:
+                    raise ValueError(
+                        "Gemini Embedding API rate limit reached (HTTP 429). Please retry shortly."
+                    ) from exc
+                raise RuntimeError(
+                    f"Gemini Embedding API returned HTTP {status_code}."
+                ) from exc
+
+            payload = response.json()
+            break
+
+        items = payload.get("embeddings") if isinstance(payload, dict) else None
+        if not isinstance(items, list) or len(items) != len(batch):
+            raise RuntimeError("Gemini Embedding API returned an unexpected response.")
+
+        for item in items:
+            values = item.get("values") if isinstance(item, dict) else None
+            all_embeddings.append(_normalize_embedding(values))
+
+    return all_embeddings
+
+
 def generate_embeddings(texts: list[str]) -> list[list[float]]:
     """Generate normalized embeddings for a list of text chunks."""
 
     if not texts:
         return []
+
+    if settings.use_remote_gemini_embeddings:
+        return _generate_gemini_embeddings(texts)
 
     if settings.use_remote_hf_inference:
         return _generate_hf_embeddings(texts)

@@ -38,6 +38,15 @@ def _parse_hf_rerank_score(entry: object) -> float:
     raise ValueError("Unexpected Hugging Face reranker output entry.")
 
 
+def _fallback_rrf_order(chunks: list[dict], top_k: int) -> list[dict]:
+    fallback_chunks = []
+    for chunk in chunks[:top_k]:
+        fallback_chunk = chunk.copy()
+        fallback_chunk.setdefault("rerank_score", None)
+        fallback_chunks.append(fallback_chunk)
+    return fallback_chunks
+
+
 def _rerank_with_hf(query: str, chunks: list[dict], top_k: int) -> list[dict]:
     try:
         payload = post_hf_inference(
@@ -72,12 +81,7 @@ def _rerank_with_hf(query: str, chunks: list[dict], top_k: int) -> list[dict]:
             "Remote Hugging Face reranking unavailable (%s); using hybrid RRF order.",
             exc,
         )
-        fallback_chunks = []
-        for chunk in chunks[:top_k]:
-            fallback_chunk = chunk.copy()
-            fallback_chunk.setdefault("rerank_score", None)
-            fallback_chunks.append(fallback_chunk)
-        return fallback_chunks
+        return _fallback_rrf_order(chunks, top_k)
 
 
 def rerank_chunks(
@@ -97,6 +101,11 @@ def rerank_chunks(
 
     if not 1 <= top_k <= 20:
         raise ValueError("top_k must be between 1 and 20.")
+
+    if settings.use_remote_gemini_embeddings:
+        if settings.HF_API_TOKEN.strip():
+            return _rerank_with_hf(query, chunks, top_k)
+        return _fallback_rrf_order(chunks, top_k)
 
     if settings.use_remote_hf_inference:
         return _rerank_with_hf(query, chunks, top_k)

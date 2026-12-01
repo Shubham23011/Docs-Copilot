@@ -51,7 +51,22 @@ def post_hf_inference(
             time.sleep(delay)
             continue
 
-        response.raise_for_status()
+        try:
+            response.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            status_code = exc.response.status_code
+            if status_code == 402:
+                raise ValueError(
+                    "Hugging Face Inference API returned HTTP 402 (monthly free Inference Providers credits exhausted). Use GEMINI_API_KEY for free embeddings instead."
+                ) from exc
+            if status_code in (401, 403):
+                raise ValueError(
+                    f"Hugging Face Inference API rejected HF_API_TOKEN (HTTP {status_code})."
+                ) from exc
+            raise RuntimeError(
+                f"Hugging Face Inference API returned HTTP {status_code}."
+            ) from exc
+
         return response.json()
 
     raise RuntimeError("Hugging Face inference request failed after retries.")

@@ -29,6 +29,7 @@ services:
       GROQ_API_KEY: ${GROQ_API_KEY:?Set GROQ_API_KEY before running docker compose}
       GROQ_PRIMARY_MODEL: ${GROQ_PRIMARY_MODEL:-openai/gpt-oss-120b}
       GROQ_FALLBACK_MODEL: ${GROQ_FALLBACK_MODEL:-openai/gpt-oss-20b}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       HF_API_TOKEN: ${HF_API_TOKEN:-}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-local-docker-dev-secret-change-me-32chars}
       PORT: 8000

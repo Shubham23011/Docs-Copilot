@@ -211,8 +211,8 @@ docker compose exec backend python -m scripts.bootstrap_admin --org-name "My Org
    - **Root Directory:** *(leave blank)*
    - **Dockerfile Path:** `docker/backend.Dockerfile`
    - **Health Check Path:** `/health`
-   - **Instance Type:** `Free` (`512 MB RAM`) works cleanly because [backend.Dockerfile](docker/backend.Dockerfile) installs slim dependencies (`requirements-render.txt`) and offloads embeddings/reranking via `HF_API_TOKEN`.
-   - **Environment Variables:** `DATABASE_URL`, `GROQ_API_KEY`, `HF_API_TOKEN` (free Hugging Face Read token), `GROQ_PRIMARY_MODEL`, `GROQ_FALLBACK_MODEL`, `JWT_SECRET_KEY`, and `CORS_ORIGINS` (set to your frontend URL once deployed).
+   - **Instance Type:** `Free` (`512 MB RAM`) works cleanly because [backend.Dockerfile](docker/backend.Dockerfile) installs slim dependencies (`requirements-render.txt`) and offloads embeddings via `GEMINI_API_KEY` (or `HF_API_TOKEN`).
+   - **Environment Variables:** `DATABASE_URL`, `GROQ_API_KEY`, `GEMINI_API_KEY` (free Google AI Studio key for 384-dim embeddings), `GROQ_PRIMARY_MODEL`, `GROQ_FALLBACK_MODEL`, `JWT_SECRET_KEY`, and `CORS_ORIGINS` (set to your frontend URL once deployed).
 3. **Frontend Web Service (`docs-copilot-web`):**
    - **Runtime:** `Docker`
    - **Root Directory:** *(leave blank)*
