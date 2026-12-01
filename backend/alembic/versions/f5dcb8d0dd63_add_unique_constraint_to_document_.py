@@ -1,4 +1,4 @@
-﻿"""add unique constraint to document source url
+"""add unique constraint to document source url
 
 Revision ID: f5dcb8d0dd63
 Revises: 69e7d21defe9

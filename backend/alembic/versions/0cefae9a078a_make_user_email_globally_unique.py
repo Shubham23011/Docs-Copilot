@@ -1,4 +1,4 @@
-﻿"""make user email globally unique
+"""make user email globally unique
 
 Revision ID: 0cefae9a078a
 Revises: cd0268f8b185

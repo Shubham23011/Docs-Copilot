@@ -1,4 +1,4 @@
-﻿
+
 """add hybrid search support
 
 Revision ID: 73f4ebd8696e

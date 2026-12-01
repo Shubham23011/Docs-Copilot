@@ -1,4 +1,4 @@
-﻿"""add user role
+"""add user role
 
 Revision ID: cd0268f8b185
 Revises: f305afed78a6

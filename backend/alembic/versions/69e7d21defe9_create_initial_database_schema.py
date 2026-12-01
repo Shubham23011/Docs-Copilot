@@ -1,4 +1,4 @@
-﻿"""create initial database schema
+"""create initial database schema
 
 Revision ID: 69e7d21defe9
 Revises:

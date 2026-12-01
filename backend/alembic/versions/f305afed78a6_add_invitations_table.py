@@ -1,4 +1,4 @@
-﻿"""add invitations table
+"""add invitations table
 
 Revision ID: f305afed78a6
 Revises: f5dcb8d0dd63
