@@ -13,8 +13,8 @@ export interface MessageSource {
   document_name: string;
   chunk_id: string;
   chunk_index: number;
-  similarity_score: number;
-  rerank_score?: number;
+  similarity_score: number | null;
+  rerank_score?: number | null;
 }
 
 export interface ChatResponse {

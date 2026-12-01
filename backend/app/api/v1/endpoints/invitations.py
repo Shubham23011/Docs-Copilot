@@ -8,6 +8,7 @@ from app.db.models import Invitation, User
 from app.schemas.invitation import (
     InvitationCreateRequest,
     InvitationCreateResponse,
+    InvitationResponse,
 )
 from app.services.invitation_service import (
     generate_invitation_token,
@@ -20,6 +21,22 @@ router = APIRouter(
     prefix="/invitations",
     tags=["Invitations"],
 )
+
+
+@router.get(
+    "",
+    response_model=list[InvitationResponse],
+    status_code=status.HTTP_200_OK,
+)
+def list_invitations(
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    return db.scalars(
+        select(Invitation)
+        .where(Invitation.organization_id == current_admin.organization_id)
+        .order_by(Invitation.created_at.desc())
+    ).all()
 
 
 @router.post(

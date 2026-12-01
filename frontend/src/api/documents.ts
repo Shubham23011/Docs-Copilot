@@ -7,6 +7,8 @@ import type {
   DocumentIngestResponse,
   BulkDocumentIngestRequest,
   BulkDocumentIngestResponse,
+  FileIngestResponse,
+  TextDocumentIngestRequest,
 } from "../types/document";
 
 export async function getDocuments(): Promise<DocumentListResponse> {
@@ -26,6 +28,30 @@ export async function ingestDocumentsBulk(
   request: BulkDocumentIngestRequest,
 ): Promise<BulkDocumentIngestResponse> {
   return apiRequest<BulkDocumentIngestResponse>("/documents/ingest/bulk", {
+    method: "POST",
+    body: JSON.stringify(request),
+  });
+}
+
+export async function ingestFiles(
+  files: File[],
+): Promise<FileIngestResponse> {
+  const formData = new FormData();
+
+  for (const file of files) {
+    formData.append("files", file);
+  }
+
+  return apiRequest<FileIngestResponse>("/documents/ingest/files", {
+    method: "POST",
+    body: formData,
+  });
+}
+
+export async function ingestTextDocument(
+  request: TextDocumentIngestRequest,
+): Promise<DocumentIngestResponse> {
+  return apiRequest<DocumentIngestResponse>("/documents/ingest/text", {
     method: "POST",
     body: JSON.stringify(request),
   });

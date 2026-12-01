@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Literal
 from typing import Annotated
 from pydantic import StringConstraints
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 
 class MessageCreateRequest(BaseModel):
@@ -19,6 +19,8 @@ class MessageResponse(BaseModel):
     role: Literal["user", "assistant"]
     content: str
     created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 class MessageSource(BaseModel):

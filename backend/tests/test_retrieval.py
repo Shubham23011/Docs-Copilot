@@ -186,3 +186,65 @@ def test_retrieval_keeps_keyword_match_with_low_semantic_similarity(
     assert results[0]["retrieval_methods"] == ["keyword"]
     assert results[0]["semantic_similarity"] is None
     assert results[0]["keyword_rank"] == pytest.approx(0.75)
+
+
+@patch("app.services.answer_service.generate_response")
+@patch("app.services.answer_service.rerank_chunks")
+@patch("app.services.answer_service.search_similar_chunks")
+@patch("app.services.answer_service.rewrite_query")
+def test_generate_rag_answer_filters_unrelated_keyword_noise(
+    mock_rewrite,
+    mock_search,
+    mock_rerank,
+    mock_generate,
+):
+    mock_rewrite.return_value = "explain memory concepts"
+    relevant_id = uuid4()
+    semantic_id = uuid4()
+    noise_id = uuid4()
+    doc_id = uuid4()
+
+    mock_search.return_value = [
+        {
+            "chunk_id": relevant_id,
+            "document_id": doc_id,
+            "document_name": "Memory Notes.txt",
+            "chunk_index": 0,
+            "content": "Short-term memory stores active thread state in RAM.",
+            "similarity_score": 0.48,
+        },
+        {
+            "chunk_id": noise_id,
+            "document_id": uuid4(),
+            "document_name": "Ubuntu Server documentation",
+            "chunk_index": 1,
+            "content": "Configure system memory limits for kernel buffers.",
+            "similarity_score": None,
+        },
+        {
+            "chunk_id": semantic_id,
+            "document_id": doc_id,
+            "document_name": "Memory Notes.txt",
+            "chunk_index": 2,
+            "content": "Namespaces organize long-term memory records cleanly.",
+            "similarity_score": 0.50,
+        },
+    ]
+
+    mock_rerank.return_value = [
+        {**mock_search.return_value[0], "rerank_score": 0.8},
+        {**mock_search.return_value[1], "rerank_score": -10.9},
+        {**mock_search.return_value[2], "rerank_score": -10.9},
+    ]
+    mock_generate.return_value = "Memory consists of STM and LTM."
+
+    result = generate_rag_answer(
+        query="explain memory concepts",
+        organization_id=uuid4(),
+        db=MagicMock(),
+    )
+
+    source_ids = [src["chunk_id"] for src in result["sources"]]
+    assert relevant_id in source_ids
+    assert semantic_id in source_ids
+    assert noise_id not in source_ids

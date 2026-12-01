@@ -1,0 +1,40 @@
+databases:
+  - name: docs-copilot-db
+    databaseName: docs_copilot
+    user: docs_copilot
+    plan: basic-1gb
+
+services:
+  - type: web
+    name: docs-copilot-api
+    runtime: docker
+    dockerfilePath: ./docker/backend.Dockerfile
+    dockerContext: .
+    plan: standard # 2 GB RAM recommended for PyTorch + SentenceTransformers models
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: docs-copilot-db
+          property: connectionString
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_PRIMARY_MODEL
+        value: openai/gpt-oss-120b
+      - key: GROQ_FALLBACK_MODEL
+        value: openai/gpt-oss-20b
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false # Set to your frontend Render URL, e.g. https://docs-copilot-web.onrender.com
+
+  - type: web
+    name: docs-copilot-web
+    runtime: docker
+    dockerfilePath: ./docker/frontend.Dockerfile
+    dockerContext: .
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - key: VITE_API_BASE_URL
+        sync: false # Set to your backend Render URL + /api/v1, e.g. https://docs-copilot-api.onrender.com/api/v1

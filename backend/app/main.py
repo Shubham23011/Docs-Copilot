@@ -28,7 +28,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=settings.cors_origins_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -75,4 +75,5 @@ def read_current_user(
         "id": str(current_user.id),
         "email": current_user.email,
         "organization_id": str(current_user.organization_id),
+        "role": current_user.role,
     }

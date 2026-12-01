@@ -11,7 +11,7 @@ from app.services.embedding_service import generate_embeddings
 RRF_K = 60
 CANDIDATE_MULTIPLIER = 4
 MAX_CANDIDATES = 100
-MIN_SEMANTIC_SIMILARITY = 0.5
+MIN_SEMANTIC_SIMILARITY = 0.25
 
 
 def search_similar_chunks(
@@ -38,7 +38,7 @@ def search_similar_chunks(
         raise ValueError("candidate_limit must be between top_k and 100.")
 
     candidate_k = min(
-        top_k * CANDIDATE_MULTIPLIER,
+        max(top_k * CANDIDATE_MULTIPLIER, candidate_limit or 0),
         MAX_CANDIDATES,
     )
 

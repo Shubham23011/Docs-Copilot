@@ -163,3 +163,36 @@ def test_compress_chunks_rejects_invalid_max_sentences():
             chunks=[{"content": "Some useful content."}],
             max_sentences_per_chunk=0,
         )
+
+
+def test_compress_chunks_preserves_wrapped_lines_and_deduplicates_when_threshold_is_none():
+    chunks = [
+        {
+            "chunk_id": "chunk-1",
+            "content": (
+                "Memory in a Generative AI application\n"
+                "helps maintain conversational continuity.\n"
+                "• Short-term memory keeps thread state."
+            ),
+        },
+        {
+            "chunk_id": "chunk-2",
+            "content": (
+                "• Short-term memory keeps thread state.\n"
+                "• Long-term memory persists facts across sessions."
+            ),
+        },
+    ]
+
+    results = compress_chunks(
+        query="Explain memory concepts",
+        chunks=chunks,
+        max_sentences_per_chunk=50,
+        min_relevance_score=None,
+    )
+
+    assert len(results) == 2
+    assert "application helps maintain conversational continuity." in results[0]["content"]
+    assert "• Short-term memory keeps thread state." in results[0]["content"]
+    assert "• Short-term memory keeps thread state." not in results[1]["content"]
+    assert "• Long-term memory persists facts across sessions." in results[1]["content"]

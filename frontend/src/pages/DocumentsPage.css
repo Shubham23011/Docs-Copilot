@@ -86,13 +86,16 @@
 }
 
 .ingest-form input:focus,
-.bulk-ingest-form textarea:focus {
+.bulk-ingest-form textarea:focus,
+.paste-ingest-form input:focus,
+.paste-ingest-form textarea:focus {
   border-color: #315efb;
   box-shadow: 0 0 0 3px rgba(49, 94, 251, 0.1);
 }
 
 .ingest-form button,
-.bulk-ingest-form button {
+.bulk-ingest-form button,
+.paste-ingest-form button {
   padding: 12px 22px;
   border: none;
   border-radius: 8px;
@@ -104,25 +107,40 @@
 }
 
 .ingest-form button:hover:not(:disabled),
-.bulk-ingest-form button:hover:not(:disabled) {
+.bulk-ingest-form button:hover:not(:disabled),
+.paste-ingest-form button:hover:not(:disabled) {
   background: #244bd4;
 }
 
 .ingest-form button:disabled,
-.bulk-ingest-form button:disabled {
+.bulk-ingest-form button:disabled,
+.paste-ingest-form button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-/* Bulk ingestion */
+/* Bulk & paste ingestion */
 
-.bulk-ingest-form {
+.bulk-ingest-form,
+.paste-ingest-form {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.bulk-ingest-form textarea {
+.paste-ingest-form input {
+  width: 100%;
+  padding: 13px 14px;
+  border: 1px solid #dce1eb;
+  border-radius: 8px;
+  outline: none;
+  font-family: inherit;
+  font-size: 14px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.bulk-ingest-form textarea,
+.paste-ingest-form textarea {
   width: 100%;
   padding: 13px 14px;
   border: 1px solid #dce1eb;
@@ -135,7 +153,8 @@
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.bulk-ingest-form button {
+.bulk-ingest-form button,
+.paste-ingest-form button {
   align-self: flex-start;
 }
 
@@ -426,29 +445,37 @@
 }
 
 .ingest-form input,
-.bulk-ingest-form textarea {
+.bulk-ingest-form textarea,
+.paste-ingest-form input,
+.paste-ingest-form textarea {
   background: var(--input-bg);
   border-color: var(--border-color);
   color: var(--text-primary);
 }
 
 .ingest-form input::placeholder,
-.bulk-ingest-form textarea::placeholder {
+.bulk-ingest-form textarea::placeholder,
+.paste-ingest-form input::placeholder,
+.paste-ingest-form textarea::placeholder {
   color: var(--text-muted);
 }
 
 .ingest-form input:focus,
-.bulk-ingest-form textarea:focus {
+.bulk-ingest-form textarea:focus,
+.paste-ingest-form input:focus,
+.paste-ingest-form textarea:focus {
   border-color: var(--accent-color);
 }
 
 .ingest-form button,
-.bulk-ingest-form button {
+.bulk-ingest-form button,
+.paste-ingest-form button {
   background: var(--accent-color);
 }
 
 .ingest-form button:hover:not(:disabled),
-.bulk-ingest-form button:hover:not(:disabled) {
+.bulk-ingest-form button:hover:not(:disabled),
+.paste-ingest-form button:hover:not(:disabled) {
   background: var(--accent-hover);
 }
 
@@ -493,6 +520,180 @@
 
 .document-delete-button:hover:not(:disabled) {
   background: var(--bg-tertiary);
+}
+
+/* File upload ingestion */
+
+.file-ingest-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.file-dropzone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 26px 20px;
+  border: 1.5px dashed var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-primary);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.file-dropzone:hover:not(.disabled),
+.file-dropzone.dragging:not(.disabled) {
+  border-color: var(--accent-color);
+  background: var(--bg-tertiary);
+}
+
+.file-dropzone.disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.file-dropzone strong {
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.file-dropzone span {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.file-input-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.file-dropzone:focus-within {
+  outline: 3px solid rgba(49, 94, 251, 0.25);
+  outline-offset: 2px;
+}
+
+.selected-files-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.selected-file-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-primary);
+}
+
+.selected-file-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.selected-file-meta strong {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selected-file-meta span {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.selected-file-remove {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  color: var(--danger-color);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.selected-file-remove:hover:not(:disabled) {
+  background: var(--bg-tertiary);
+}
+
+.selected-file-remove:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.file-ingest-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.file-ingest-actions button[type="submit"] {
+  padding: 12px 22px;
+  border: none;
+  border-radius: 8px;
+  background: var(--accent-color);
+  color: white;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.file-ingest-actions button[type="submit"]:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.file-ingest-actions button[type="submit"]:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.file-clear-button {
+  padding: 11px 16px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.file-clear-button:hover:not(:disabled) {
+  background: var(--bg-tertiary);
+}
+
+.file-clear-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.document-source-file {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 13px;
 }
 
 /* Theme-aware status messages */

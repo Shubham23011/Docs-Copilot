@@ -18,13 +18,23 @@ def _split_oversized_paragraph(
         if end < len(paragraph):
             minimum_boundary = start + int(chunk_size * 0.7)
 
+            # Prefer line boundaries first so PDF lines, bullets, and tables stay intact.
             boundary = next(
                 (
                     i for i in range(end - 1, minimum_boundary - 1, -1)
-                    if paragraph[i].isspace()
+                    if paragraph[i] == "\n"
                 ),
                 None,
             )
+
+            if boundary is None:
+                boundary = next(
+                    (
+                        i for i in range(end - 1, minimum_boundary - 1, -1)
+                        if paragraph[i].isspace()
+                    ),
+                    None,
+                )
 
             if boundary is None:
                 boundary = end

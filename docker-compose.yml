@@ -1,0 +1,58 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-docs_copilot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-docs_copilot}
+      POSTGRES_DB: ${POSTGRES_DB:-docs_copilot}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-docs_copilot} -d ${POSTGRES_DB:-docs_copilot}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_NAME: ${APP_NAME:-Docs Copilot}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-docs_copilot}:${POSTGRES_PASSWORD:-docs_copilot}@db:5432/${POSTGRES_DB:-docs_copilot}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost,http://localhost:80,http://localhost:5173}
+      GROQ_API_KEY: ${GROQ_API_KEY:?Set GROQ_API_KEY before running docker compose}
+      GROQ_PRIMARY_MODEL: ${GROQ_PRIMARY_MODEL:-openai/gpt-oss-120b}
+      GROQ_FALLBACK_MODEL: ${GROQ_FALLBACK_MODEL:-openai/gpt-oss-20b}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-local-docker-dev-secret-change-me-32chars}
+      PORT: 8000
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000/api/v1}
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      PORT: 80
+    ports:
+      - "80:80"
+
+volumes:
+  pgdata:

@@ -127,6 +127,35 @@
   font-size: 13px;
 }
 
+.login-success {
+  margin-top: 16px;
+  padding: 11px;
+  border: 1px solid #ccebd6;
+  border-radius: 8px;
+  background: #eaf8ef;
+  color: #247a43;
+  font-size: 13px;
+}
+
+.login-mode-switch {
+  margin-top: 16px;
+  text-align: center;
+}
+
+.login-card .login-link-button {
+  margin-top: 0;
+  padding: 6px 8px;
+  background: transparent;
+  color: #315efb;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.login-card .login-link-button:hover:not(:disabled) {
+  background: transparent;
+  text-decoration: underline;
+}
+
 .login-footer {
   margin: 28px 0 0;
   text-align: center;
@@ -201,6 +230,21 @@
   background: #3b2025;
   border-color: #71343d;
   color: #fca5a5;
+}
+
+:root[data-theme="dark"] .login-success {
+  background: #173b2b;
+  border-color: #286044;
+  color: #86efac;
+}
+
+.login-card .login-link-button {
+  background: transparent;
+  color: var(--accent-color);
+}
+
+.login-card .login-link-button:hover:not(:disabled) {
+  background: transparent;
 }
 
 /* Login page theme toggle */

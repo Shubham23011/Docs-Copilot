@@ -6,7 +6,11 @@ from uuid import uuid4
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from app.services.ingestion_service import ingest_single_document
+from app.services.ingestion_service import (
+    ingest_pasted_text,
+    ingest_single_document,
+    ingest_uploaded_file,
+)
 
 
 @pytest.mark.anyio
@@ -431,3 +435,143 @@ async def test_ingest_single_document_rolls_back_on_unexpected_database_error():
 
         mock_db.rollback.assert_called_once()
         mock_db.commit.assert_called_once()
+
+
+@pytest.mark.anyio
+async def test_ingest_uploaded_file_txt_success():
+    organization_id = uuid4()
+    document_id = uuid4()
+
+    with (
+        patch(
+            "app.services.ingestion_service.chunk_text",
+            return_value=["Uploaded txt chunk."],
+        ) as mock_chunk,
+        patch(
+            "app.services.ingestion_service.generate_embeddings",
+            return_value=[[0.3] * 384],
+        ) as mock_embeddings,
+    ):
+        mock_db = MagicMock()
+        mock_db.scalar.return_value = None
+        mock_db.flush.side_effect = lambda: setattr(
+            mock_db.add.call_args.args[0],
+            "id",
+            document_id,
+        )
+
+        result = await ingest_uploaded_file(
+            filename="../docs/notes.txt",
+            data=b"Uploaded txt documentation content.",
+            organization_id=organization_id,
+            db=mock_db,
+        )
+
+        assert result.id == document_id
+        assert result.name == "notes.txt"
+        assert result.source_url == "file://notes.txt"
+        assert result.organization_id == organization_id
+        assert result.status == "embedded"
+
+        mock_chunk.assert_called_once_with(
+            "Uploaded txt documentation content.",
+            chunk_size=1000,
+            chunk_overlap=150,
+        )
+        mock_embeddings.assert_called_once_with(["Uploaded txt chunk."])
+        mock_db.add_all.assert_called_once()
+        mock_db.commit.assert_called_once()
+
+
+@pytest.mark.anyio
+async def test_ingest_uploaded_file_rejects_duplicate_filename():
+    organization_id = uuid4()
+    existing_document = SimpleNamespace(
+        id=uuid4(),
+        source_url="file://guide.pdf",
+        organization_id=organization_id,
+    )
+
+    mock_db = MagicMock()
+    mock_db.scalar.return_value = existing_document
+
+    with pytest.raises(
+        ValueError,
+        match="This file has already been ingested",
+    ):
+        await ingest_uploaded_file(
+            filename="guide.pdf",
+            data=b"%PDF-1.4\n...",
+            organization_id=organization_id,
+            db=mock_db,
+        )
+
+    mock_db.add.assert_not_called()
+    mock_db.commit.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_ingest_pasted_text_success():
+    organization_id = uuid4()
+    document_id = uuid4()
+
+    with (
+        patch(
+            "app.services.ingestion_service.chunk_text",
+            return_value=["Pasted note chunk."],
+        ) as mock_chunk,
+        patch(
+            "app.services.ingestion_service.generate_embeddings",
+            return_value=[[0.4] * 384],
+        ) as mock_embeddings,
+    ):
+        mock_db = MagicMock()
+        mock_db.flush.side_effect = lambda: setattr(
+            mock_db.add.call_args.args[0],
+            "id",
+            document_id,
+        )
+
+        result = await ingest_pasted_text(
+            title="  Team   Sync  Notes  ",
+            content="Line 1\r\nLine 2  ",
+            organization_id=organization_id,
+            db=mock_db,
+        )
+
+        assert result.id == document_id
+        assert result.name == "Team Sync Notes"
+        assert result.source_url is None
+        assert result.status == "embedded"
+
+        mock_db.scalar.assert_not_called()
+        mock_chunk.assert_called_once_with(
+            "Line 1\nLine 2",
+            chunk_size=1000,
+            chunk_overlap=150,
+        )
+        mock_embeddings.assert_called_once_with(["Pasted note chunk."])
+        mock_db.commit.assert_called_once()
+
+
+@pytest.mark.anyio
+async def test_ingest_pasted_text_rejects_blank_title_or_content():
+    mock_db = MagicMock()
+
+    with pytest.raises(ValueError, match="title is required"):
+        await ingest_pasted_text(
+            title="   ",
+            content="Valid content",
+            organization_id=uuid4(),
+            db=mock_db,
+        )
+
+    with pytest.raises(ValueError, match="cannot be empty"):
+        await ingest_pasted_text(
+            title="Valid Title",
+            content="  \r\n ",
+            organization_id=uuid4(),
+            db=mock_db,
+        )
+
+    mock_db.add.assert_not_called()

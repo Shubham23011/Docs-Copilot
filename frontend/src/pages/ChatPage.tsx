@@ -1,7 +1,13 @@
 ﻿import ReactMarkdown from "react-markdown";
 import { useTheme } from "../context/ThemeContext";
 import remarkGfm from "remark-gfm";
-import { useEffect, useState, type FormEvent } from "react";
+import {
+    useEffect,
+    useRef,
+    useState,
+    type FormEvent,
+    type KeyboardEvent,
+} from "react";
 
 import {
     getConversations,
@@ -9,21 +15,44 @@ import {
     deleteConversation,
 } from "../api/conversations";
 
-import { getMessages, sendMessage } from "../api/messages";
+import { getMessages, sendMessageStream } from "../api/messages";
 
 import type { Conversation } from "../types/conversation";
 import type { Message, MessageSource } from "../types/message";
 
 import { useAuth } from "../context/AuthContext";
 import DocumentsPage from "./DocumentsPage";
+import InvitationsPage from "./InvitationsPage";
 
 import "./ChatPage.css";
+
+function formatAssistantMarkdown(content: string): string {
+    const parts = content.split(/(```[\s\S]*?```)/g);
+
+    return parts
+        .map((part, index) => {
+            if (index % 2 === 1) {
+                return part;
+            }
+
+            return part
+                .replace(/\\([*_`~])/g, "$1")
+                .replace(/<br\s*\/?>/gi, "; ")
+                .replace(/<\/li>\s*<li[^>]*>/gi, "; ")
+                .replace(/<\/?(?:ul|ol|li)[^>]*>/gi, " ")
+                .replace(/[ \t]{2,}/g, " ")
+                .replace(/ ;/g, ";");
+        })
+        .join("");
+}
 
 export default function ChatPage() {
     const { user, logout } = useAuth();
     const { theme, toggleTheme } = useTheme();
 
-    const [activeView, setActiveView] = useState<"chat" | "documents">("chat");
+    const [activeView, setActiveView] = useState<
+        "chat" | "documents" | "invitations"
+    >("chat");
 
     const [conversations, setConversations] = useState<Conversation[]>([]);
     const [activeConversation, setActiveConversation] = useState<string | null>(null);
@@ -32,7 +61,12 @@ export default function ChatPage() {
     const [input, setInput] = useState("");
     const [loading, setLoading] = useState(false);
     const [sending, setSending] = useState(false);
+    const [waitingForFirstToken, setWaitingForFirstToken] = useState(false);
+    const [streamingMessageId, setStreamingMessageId] = useState<string | null>(
+        null,
+    );
     const [error, setError] = useState("");
+    const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
     useEffect(() => {
         async function loadConversations() {
@@ -84,6 +118,10 @@ export default function ChatPage() {
         };
     }, [activeConversation]);
 
+    useEffect(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }, [messages, waitingForFirstToken]);
+
     async function handleNewConversation() {
         setError("");
         setActiveView("chat");
@@ -112,34 +150,125 @@ export default function ChatPage() {
         }
     }
 
-    async function handleSendMessage(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
-
+    async function submitMessage() {
         const content = input.trim();
 
         if (!content || !activeConversation || sending) {
             return;
         }
 
+        const tempUserId = `temp-user-${Date.now()}`;
+        const tempAssistantId = `temp-assistant-${Date.now()}`;
+        const nowIso = new Date().toISOString();
+
+        const optimisticUserMessage: Message = {
+            id: tempUserId,
+            conversation_id: activeConversation,
+            role: "user",
+            content,
+            created_at: nowIso,
+        };
+
         setInput("");
         setError("");
+        setSources([]);
         setSending(true);
+        setWaitingForFirstToken(true);
+        setStreamingMessageId(tempAssistantId);
+        setMessages((previous) => [...previous, optimisticUserMessage]);
+
+        let currentUserId = tempUserId;
+        let hasAssistantContent = false;
 
         try {
-            const response = await sendMessage(activeConversation, { content });
+            await sendMessageStream(
+                activeConversation,
+                { content },
+                {
+                    onUserMessage: (savedUserMessage) => {
+                        currentUserId = savedUserMessage.id;
+                        setMessages((previous) =>
+                            previous.map((item) =>
+                                item.id === tempUserId ? savedUserMessage : item,
+                            ),
+                        );
+                    },
+                    onSources: (incomingSources) => {
+                        setSources(incomingSources);
+                    },
+                    onToken: (token) => {
+                        if (!hasAssistantContent) {
+                            hasAssistantContent = true;
+                            setWaitingForFirstToken(false);
+                            setMessages((previous) => [
+                                ...previous,
+                                {
+                                    id: tempAssistantId,
+                                    conversation_id: activeConversation,
+                                    role: "assistant",
+                                    content: token,
+                                    created_at: new Date().toISOString(),
+                                },
+                            ]);
+                            return;
+                        }
 
-            setMessages((previous) => [
-                ...previous,
-                response.user_message,
-                response.assistant_message,
-            ]);
-
-            setSources(response.sources);
+                        setMessages((previous) =>
+                            previous.map((item) =>
+                                item.id === tempAssistantId
+                                    ? { ...item, content: item.content + token }
+                                    : item,
+                            ),
+                        );
+                    },
+                    onDone: (assistantMessage, finalSources) => {
+                        setWaitingForFirstToken(false);
+                        setStreamingMessageId(null);
+                        setSources(finalSources);
+                        setMessages((previous) => {
+                            const hasPlaceholder = previous.some(
+                                (item) => item.id === tempAssistantId,
+                            );
+                            if (hasPlaceholder) {
+                                return previous.map((item) =>
+                                    item.id === tempAssistantId
+                                        ? assistantMessage
+                                        : item,
+                                );
+                            }
+                            return [...previous, assistantMessage];
+                        });
+                    },
+                },
+            );
         } catch {
-            setInput(content);
+            if (!hasAssistantContent && currentUserId === tempUserId) {
+                setInput(content);
+                setMessages((previous) =>
+                    previous.filter(
+                        (item) =>
+                            item.id !== tempUserId &&
+                            item.id !== tempAssistantId,
+                    ),
+                );
+            }
             setError("Unable to generate an answer. Please try again.");
         } finally {
+            setWaitingForFirstToken(false);
+            setStreamingMessageId(null);
             setSending(false);
+        }
+    }
+
+    async function handleSendMessage(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        await submitMessage();
+    }
+
+    async function handleInputKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+        if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            await submitMessage();
         }
     }
 
@@ -162,6 +291,15 @@ export default function ChatPage() {
                     Documents
                 </button>
 
+                {user?.role === "admin" && (
+                    <button
+                        className="new-chat-button"
+                        onClick={() => setActiveView("invitations")}
+                    >
+                        Team Invites
+                    </button>
+                )}
+
                 <button
                     className="theme-toggle-button"
                     onClick={toggleTheme}
@@ -169,7 +307,7 @@ export default function ChatPage() {
                     title={theme === "light" ? "Dark mode" : "Light mode"}
                 >
                     <span className="theme-toggle-icon">
-                        {theme === "light" ? "â˜¾" : "â˜€"}
+                        {theme === "light" ? "" : ""}
                     </span>
                     <span className="theme-toggle-label">
                         {theme === "light" ? "Dark mode" : "Light mode"}
@@ -208,7 +346,7 @@ export default function ChatPage() {
                                 title="Delete conversation"
                                 onClick={() => handleDeleteConversation(conversation.id)}
                             >
-                                Ã—
+                                ×
                             </button>
                         </div>
                     ))}
@@ -221,7 +359,11 @@ export default function ChatPage() {
 
                     <div className="user-details">
                         <strong>{user?.email}</strong>
-                        <span>Workspace member</span>
+                        <span>
+                            {user?.role === "admin"
+                                ? "Workspace admin"
+                                : "Workspace member"}
+                        </span>
                     </div>
 
                     <button className="logout-button" onClick={logout}>
@@ -232,6 +374,8 @@ export default function ChatPage() {
 
             {activeView === "documents" ? (
                 <DocumentsPage />
+            ) : activeView === "invitations" && user?.role === "admin" ? (
+                <InvitationsPage />
             ) : (
                 <main className="chat-main">
                     <header className="chat-header">
@@ -244,7 +388,7 @@ export default function ChatPage() {
                     <section className="chat-messages">
                         {!activeConversation && (
                             <div className="empty-chat">
-                                <div className="empty-chat-icon">âœ¦</div>
+                                <div className="empty-chat-icon">✦</div>
                                 <h2>Your knowledge, one question away.</h2>
                                 <p>
                                     Create a conversation to start asking questions about your
@@ -258,7 +402,7 @@ export default function ChatPage() {
 
                         {activeConversation && messages.length === 0 && !sending && (
                             <div className="empty-chat">
-                                <div className="empty-chat-icon">âœ¦</div>
+                                <div className="empty-chat-icon">✦</div>
                                 <h2>What would you like to know?</h2>
                                 <p>Ask a question about your ingested documentation.</p>
                             </div>
@@ -271,18 +415,34 @@ export default function ChatPage() {
                             >
                                 <div className="message-role">
                                     {message.role === "user" ? "You" : "Docs Copilot"}
+                                    {message.id === streamingMessageId && (
+                                        <span className="streaming-indicator">
+                                            Streaming...
+                                        </span>
+                                    )}
                                 </div>
                                 <div className="message-content">
-                                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                                        {message.content
-                                            .replace(/\\([*_`~])/g, "$1")
-                                            .replace(/\s+(?=\d+\.\s)/g, "\n")}
-                                    </ReactMarkdown>
+                                    {message.role === "user" ? (
+                                        message.content
+                                    ) : (
+                                        <ReactMarkdown
+                                            remarkPlugins={[remarkGfm]}
+                                            components={{
+                                                table: ({ children }) => (
+                                                    <div className="table-scroll">
+                                                        <table>{children}</table>
+                                                    </div>
+                                                ),
+                                            }}
+                                        >
+                                            {formatAssistantMarkdown(message.content)}
+                                        </ReactMarkdown>
+                                    )}
                                 </div>
                             </article>
                         ))}
 
-                        {sending && (
+                        {waitingForFirstToken && (
                             <div className="assistant-thinking">
                                 Docs Copilot is searching your documentation...
                             </div>
@@ -296,14 +456,21 @@ export default function ChatPage() {
                                     <div key={source.chunk_id} className="source-item">
                                         <strong>{source.document_name}</strong>
                                         <span>
-                                            Chunk {source.chunk_index + 1} Â· Semantic Similarity:{" "}
-                                            {(source.similarity_score * 100).toFixed(1)}%
-                                            {source.rerank_score !== undefined && (
-                                                <>
-                                                    {" "}Â· Cross-Encoder Score:{" "}
-                                                    {source.rerank_score.toFixed(3)}
-                                                </>
-                                            )}
+                                            Chunk {source.chunk_index + 1}
+                                            {source.similarity_score !== null &&
+                                                source.similarity_score !== undefined && (
+                                                    <>
+                                                        {" "}· Semantic Similarity:{" "}
+                                                        {(source.similarity_score * 100).toFixed(1)}%
+                                                    </>
+                                                )}
+                                            {source.rerank_score !== null &&
+                                                source.rerank_score !== undefined && (
+                                                    <>
+                                                        {" "}· Cross-Encoder Score:{" "}
+                                                        {source.rerank_score.toFixed(3)}
+                                                    </>
+                                                )}
                                         </span>
                                     </div>
                                 ))}
@@ -311,12 +478,14 @@ export default function ChatPage() {
                         )}
 
                         {error && <div className="chat-error">{error}</div>}
+                        <div ref={messagesEndRef} />
                     </section>
 
                     <form className="chat-input-area" onSubmit={handleSendMessage}>
                         <textarea
                             value={input}
                             onChange={(event) => setInput(event.target.value)}
+                            onKeyDown={handleInputKeyDown}
                             placeholder={
                                 activeConversation
                                     ? "Ask a question about your documents..."

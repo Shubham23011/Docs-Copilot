@@ -3,7 +3,7 @@ import httpx
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -19,9 +19,17 @@ from app.schemas.document import (
     DocumentIngestFailure,
     DocumentListItem,
     DocumentListResponse,
+    FileIngestFailure,
+    FileIngestResponse,
+    TextDocumentIngestRequest,
 )
 
-from app.services.ingestion_service import ingest_single_document
+from app.services.file_loader import MAX_UPLOAD_BYTES
+from app.services.ingestion_service import (
+    ingest_pasted_text,
+    ingest_single_document,
+    ingest_uploaded_file,
+)
 
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
@@ -169,6 +177,123 @@ def delete_document(
     except Exception:
         db.rollback()
         raise
+
+
+MAX_UPLOAD_FILES = 10
+
+
+# --------------------------------------------------
+# File Ingestion
+# --------------------------------------------------
+
+@router.post(
+    "/ingest/files",
+    response_model=FileIngestResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def ingest_files(
+    files: list[UploadFile] = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if not files:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Select at least one file to upload.",
+        )
+
+    if len(files) > MAX_UPLOAD_FILES:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="You can upload a maximum of 10 files at once.",
+        )
+
+    successful_documents = []
+    failures = []
+
+    for upload in files:
+        filename = upload.filename or "upload"
+
+        try:
+            data = await upload.read(MAX_UPLOAD_BYTES + 1)
+            document = await ingest_uploaded_file(
+                filename=upload.filename,
+                data=data,
+                organization_id=current_user.organization_id,
+                db=db,
+            )
+
+            successful_documents.append(
+                document_to_response(
+                    document,
+                    len(document.chunks),
+                )
+            )
+
+        except Exception as exc:
+            db.rollback()
+
+            failures.append(
+                FileIngestFailure(
+                    filename=filename,
+                    error=get_ingestion_error(exc),
+                )
+            )
+
+        finally:
+            await upload.close()
+
+    return {
+        "total_files": len(files),
+        "successful": len(successful_documents),
+        "failed": len(failures),
+        "documents": successful_documents,
+        "failures": failures,
+    }
+
+
+# --------------------------------------------------
+# Paste Text Ingestion
+# --------------------------------------------------
+
+@router.post(
+    "/ingest/text",
+    response_model=DocumentIngestResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def ingest_text_document(
+    request: TextDocumentIngestRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        document = await ingest_pasted_text(
+            title=request.title,
+            content=request.content,
+            organization_id=current_user.organization_id,
+            db=db,
+        )
+
+        return document_to_response(
+            document,
+            len(document.chunks),
+        )
+
+    except Exception as exc:
+        db.rollback()
+
+        error_message = get_ingestion_error(exc)
+
+        status_code = (
+            status.HTTP_422_UNPROCESSABLE_ENTITY
+            if isinstance(exc, ValueError)
+            else status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+        raise HTTPException(
+            status_code=status_code,
+            detail=error_message,
+        )
 
 
 # --------------------------------------------------

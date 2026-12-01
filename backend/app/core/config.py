@@ -1,12 +1,12 @@
 ﻿
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
-from pydantic import Field
 
 
 class Settings(BaseSettings):
     APP_NAME: str = "Docs Copilot"
     DATABASE_URL: str
+    CORS_ORIGINS: str = "http://localhost:5173"
 
     GROQ_API_KEY: str
     GROQ_PRIMARY_MODEL: str = "openai/gpt-oss-120b"
@@ -36,6 +36,24 @@ class Settings(BaseSettings):
         default=30,
         gt=0,
     )
+
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def normalize_database_url(cls, value: str) -> str:
+        """Convert legacy postgres:// URIs to postgresql:// for SQLAlchemy."""
+        if value.startswith("postgres://"):
+            return "postgresql://" + value[len("postgres://") :]
+        return value
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        """Parse comma-separated CORS origins, ignoring blank entries."""
+        origins = [
+            origin.strip().rstrip("/")
+            for origin in self.CORS_ORIGINS.split(",")
+            if origin.strip()
+        ]
+        return origins or ["http://localhost:5173"]
 
     model_config = SettingsConfigDict(
         env_file=".env",

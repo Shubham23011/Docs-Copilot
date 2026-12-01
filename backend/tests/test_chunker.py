@@ -75,3 +75,17 @@ def test_chunk_text_does_not_split_code_blocks_with_blank_lines():
     )
 
     assert any(code_block.strip() in chunk for chunk in chunks)
+
+
+def test_chunk_text_prefers_newline_boundaries_for_oversized_pdf_pages():
+    text = (
+        "1. Overview: Memory in Generative AI\n"
+        "Memory retains and reuses information across interactions.\n"
+        "Short-term memory tracks the active thread or workflow.\n"
+        "Long-term memory stores durable knowledge across sessions."
+    )
+
+    chunks = chunk_text(text, chunk_size=120, chunk_overlap=0)
+
+    assert len(chunks) >= 2
+    assert chunks[0].endswith("interactions.")

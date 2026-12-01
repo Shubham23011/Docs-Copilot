@@ -3,6 +3,8 @@ import type {
   LoginRequest,
   TokenResponse,
   CurrentUser,
+  UserRegisterRequest,
+  UserRegisterResponse,
 } from "../types/auth";
 
 export async function login(
@@ -21,6 +23,16 @@ export async function login(
 
 export async function getCurrentUser(): Promise<CurrentUser> {
   return apiRequest<CurrentUser>("/auth/me");
+}
+
+export async function registerUser(
+  payload: UserRegisterRequest,
+): Promise<UserRegisterResponse> {
+  return apiRequest<UserRegisterResponse>("/users", {
+    method: "POST",
+    auth: false,
+    body: JSON.stringify(payload),
+  });
 }
 
 export function logout(): void {

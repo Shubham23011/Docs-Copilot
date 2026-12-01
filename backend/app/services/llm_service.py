@@ -1,5 +1,6 @@
 ﻿
 import logging
+from collections.abc import Iterator
 from functools import lru_cache
 
 from langchain_groq import ChatGroq
@@ -64,3 +65,65 @@ def generate_response(prompt: str) -> str:
         raise RuntimeError("LLM returned an empty or invalid response.")
 
     return content.strip()
+
+
+def _extract_chunk_text(chunk: object) -> str:
+    content = getattr(chunk, "content", "")
+
+    if isinstance(content, str):
+        return content
+
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict) and isinstance(item.get("text"), str):
+                parts.append(item["text"])
+        return "".join(parts)
+
+    return ""
+
+
+def stream_response(prompt: str) -> Iterator[str]:
+    """Stream response text chunks using the primary model with fallback."""
+
+    emitted_any = False
+
+    try:
+        for chunk in get_primary_model().stream(prompt):
+            text = _extract_chunk_text(chunk)
+            if text:
+                emitted_any = True
+                yield text
+
+        if not emitted_any:
+            raise RuntimeError("LLM returned an empty or invalid response.")
+        return
+
+    except Exception as exc:
+        if emitted_any:
+            logger.exception("Primary Groq model stream interrupted.")
+            raise RuntimeError(
+                "Primary LLM model stream failed mid-response."
+            ) from exc
+
+        logger.exception("Primary Groq model stream failed. Attempting fallback.")
+
+    fallback_emitted = False
+
+    try:
+        for chunk in get_fallback_model().stream(prompt):
+            text = _extract_chunk_text(chunk)
+            if text:
+                fallback_emitted = True
+                yield text
+
+    except Exception as exc:
+        logger.exception("Fallback Groq model stream failed.")
+        raise RuntimeError(
+            "Both primary and fallback LLM models failed."
+        ) from exc
+
+    if not fallback_emitted:
+        raise RuntimeError("LLM returned an empty or invalid response.")
