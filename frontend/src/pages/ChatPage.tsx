@@ -18,7 +18,7 @@ import {
 import { getMessages, sendMessageStream } from "../api/messages";
 
 import type { Conversation } from "../types/conversation";
-import type { Message, MessageSource } from "../types/message";
+import type { Message } from "../types/message";
 
 import { useAuth } from "../context/AuthContext";
 import DocumentsPage from "./DocumentsPage";
@@ -58,7 +58,6 @@ export default function ChatPage() {
     const [conversations, setConversations] = useState<Conversation[]>([]);
     const [activeConversation, setActiveConversation] = useState<string | null>(null);
     const [messages, setMessages] = useState<Message[]>([]);
-    const [sources, setSources] = useState<MessageSource[]>([]);
     const [input, setInput] = useState("");
     const [loading, setLoading] = useState(true);
     const [sending, setSending] = useState(false);
@@ -73,7 +72,6 @@ export default function ChatPage() {
         setActiveView("chat");
         setActiveConversation(conversationId);
         setMessages([]);
-        setSources([]);
         setError("");
         setSidebarOpen(false);
     }
@@ -187,7 +185,6 @@ export default function ChatPage() {
 
         setInput("");
         setError("");
-        setSources([]);
         setSending(true);
         setWaitingForFirstToken(true);
         setStreamingMessageId(tempAssistantId);
@@ -208,9 +205,6 @@ export default function ChatPage() {
                                 item.id === tempUserId ? savedUserMessage : item,
                             ),
                         );
-                    },
-                    onSources: (incomingSources) => {
-                        setSources(incomingSources);
                     },
                     onToken: (token) => {
                         if (!hasAssistantContent) {
@@ -237,10 +231,9 @@ export default function ChatPage() {
                             ),
                         );
                     },
-                    onDone: (assistantMessage, finalSources) => {
+                    onDone: (assistantMessage) => {
                         setWaitingForFirstToken(false);
                         setStreamingMessageId(null);
-                        setSources(finalSources);
                         setMessages((previous) => {
                             const hasPlaceholder = previous.some(
                                 (item) => item.id === tempAssistantId,
@@ -507,35 +500,6 @@ export default function ChatPage() {
                         {waitingForFirstToken && (
                             <div className="assistant-thinking">
                                 Docs Copilot is searching your documentation...
-                            </div>
-                        )}
-
-                        {sources.length > 0 && (
-                            <div className="message-sources">
-                                <h3>Sources</h3>
-
-                                {sources.map((source) => (
-                                    <div key={source.chunk_id} className="source-item">
-                                        <strong>{source.document_name}</strong>
-                                        <span>
-                                            Chunk {source.chunk_index + 1}
-                                            {source.similarity_score !== null &&
-                                                source.similarity_score !== undefined && (
-                                                    <>
-                                                        {" "}· Semantic Similarity:{" "}
-                                                        {(source.similarity_score * 100).toFixed(1)}%
-                                                    </>
-                                                )}
-                                            {source.rerank_score !== null &&
-                                                source.rerank_score !== undefined && (
-                                                    <>
-                                                        {" "}· Cross-Encoder Score:{" "}
-                                                        {source.rerank_score.toFixed(3)}
-                                                    </>
-                                                )}
-                                        </span>
-                                    </div>
-                                ))}
                             </div>
                         )}
 
