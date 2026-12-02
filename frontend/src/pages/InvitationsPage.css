@@ -1,9 +1,12 @@
 .invitations-page {
   box-sizing: border-box;
   flex: 1;
-  min-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
   padding: 36px 48px;
   background: var(--bg-primary);
+  overflow-x: hidden;
   overflow-y: auto;
   color: var(--text-primary);
 }
@@ -286,9 +289,9 @@
   color: #fca5a5;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 768px) {
   .invitations-page {
-    padding: 24px 18px;
+    padding: 20px 14px;
   }
 
   .invitations-header,
@@ -297,5 +300,25 @@
   .invitation-item {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .invite-card,
+  .created-invite-card,
+  .invitations-list-section {
+    padding: 18px 16px;
+  }
+
+  .invite-form input,
+  .created-invite-copy-group input {
+    font-size: 16px;
+  }
+
+  .invite-form button,
+  .created-invite-copy-group button {
+    min-height: 44px;
+  }
+
+  .invitation-status {
+    align-self: flex-start;
   }
 }

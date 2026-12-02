@@ -53,13 +53,14 @@ export default function ChatPage() {
     const [activeView, setActiveView] = useState<
         "chat" | "documents" | "invitations"
     >("chat");
+    const [sidebarOpen, setSidebarOpen] = useState(false);
 
     const [conversations, setConversations] = useState<Conversation[]>([]);
     const [activeConversation, setActiveConversation] = useState<string | null>(null);
     const [messages, setMessages] = useState<Message[]>([]);
     const [sources, setSources] = useState<MessageSource[]>([]);
     const [input, setInput] = useState("");
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
     const [sending, setSending] = useState(false);
     const [waitingForFirstToken, setWaitingForFirstToken] = useState(false);
     const [streamingMessageId, setStreamingMessageId] = useState<string | null>(
@@ -68,36 +69,50 @@ export default function ChatPage() {
     const [error, setError] = useState("");
     const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
+    function selectConversation(conversationId: string | null) {
+        setActiveView("chat");
+        setActiveConversation(conversationId);
+        setMessages([]);
+        setSources([]);
+        setError("");
+        setSidebarOpen(false);
+    }
+
     useEffect(() => {
+        let cancelled = false;
+
         async function loadConversations() {
             try {
                 const response = await getConversations();
-                setConversations(response.conversations);
+                if (!cancelled) {
+                    setConversations(response.conversations);
+                }
             } catch {
-                setError("Unable to load conversations.");
+                if (!cancelled) {
+                    setError("Unable to load conversations.");
+                }
             } finally {
-                setLoading(false);
+                if (!cancelled) {
+                    setLoading(false);
+                }
             }
         }
 
-        setLoading(true);
         loadConversations();
+
+        return () => {
+            cancelled = true;
+        };
     }, []);
 
     useEffect(() => {
         if (!activeConversation) {
-            setMessages([]);
-            setSources([]);
             return;
         }
 
         let cancelled = false;
 
         async function loadMessages() {
-            setMessages([]);
-            setSources([]);
-            setError("");
-
             try {
                 const response = await getMessages(activeConversation!);
 
@@ -125,11 +140,12 @@ export default function ChatPage() {
     async function handleNewConversation() {
         setError("");
         setActiveView("chat");
+        setSidebarOpen(false);
 
         try {
             const conversation = await createConversation();
             setConversations((previous) => [conversation, ...previous]);
-            setActiveConversation(conversation.id);
+            selectConversation(conversation.id);
         } catch {
             setError("Unable to create a new conversation.");
         }
@@ -143,7 +159,7 @@ export default function ChatPage() {
             setConversations(remaining);
 
             if (activeConversation === id) {
-                setActiveConversation(remaining[0]?.id ?? null);
+                selectConversation(remaining[0]?.id ?? null);
             }
         } catch {
             setError("Unable to delete conversation.");
@@ -274,10 +290,53 @@ export default function ChatPage() {
 
     return (
         <div className="chat-workspace">
-            <aside className="chat-sidebar">
-                <div className="sidebar-brand">
+            <header className="mobile-topbar">
+                <button
+                    type="button"
+                    className="mobile-menu-button"
+                    onClick={() => setSidebarOpen(true)}
+                    aria-label="Open navigation menu"
+                >
+                    ☰
+                </button>
+
+                <div className="mobile-topbar-brand">
                     <div className="brand-icon">D</div>
                     <span>Docs Copilot</span>
+                </div>
+
+                <button
+                    type="button"
+                    className="mobile-new-chat-button"
+                    onClick={handleNewConversation}
+                >
+                    + New
+                </button>
+            </header>
+
+            {sidebarOpen && (
+                <div
+                    className="sidebar-backdrop"
+                    onClick={() => setSidebarOpen(false)}
+                    aria-hidden="true"
+                />
+            )}
+
+            <aside className={`chat-sidebar ${sidebarOpen ? "open" : ""}`}>
+                <div className="sidebar-brand">
+                    <div className="sidebar-brand-group">
+                        <div className="brand-icon">D</div>
+                        <span>Docs Copilot</span>
+                    </div>
+
+                    <button
+                        type="button"
+                        className="sidebar-close-button"
+                        onClick={() => setSidebarOpen(false)}
+                        aria-label="Close navigation menu"
+                    >
+                        ×
+                    </button>
                 </div>
 
                 <button className="new-chat-button" onClick={handleNewConversation}>
@@ -286,7 +345,10 @@ export default function ChatPage() {
 
                 <button
                     className="new-chat-button"
-                    onClick={() => setActiveView("documents")}
+                    onClick={() => {
+                        setActiveView("documents");
+                        setSidebarOpen(false);
+                    }}
                 >
                     Documents
                 </button>
@@ -294,7 +356,10 @@ export default function ChatPage() {
                 {user?.role === "admin" && (
                     <button
                         className="new-chat-button"
-                        onClick={() => setActiveView("invitations")}
+                        onClick={() => {
+                            setActiveView("invitations");
+                            setSidebarOpen(false);
+                        }}
                     >
                         Team Invites
                     </button>
@@ -333,10 +398,7 @@ export default function ChatPage() {
                         >
                             <button
                                 className="conversation-select"
-                                onClick={() => {
-                                    setActiveView("chat");
-                                    setActiveConversation(conversation.id);
-                                }}
+                                onClick={() => selectConversation(conversation.id)}
                             >
                                 {conversation.title || "New conversation"}
                             </button>

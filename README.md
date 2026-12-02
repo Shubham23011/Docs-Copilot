@@ -26,7 +26,7 @@ Docs Copilot lets organizations ingest documentation from web URLs, uploaded fil
 - **Multi-Tenant Auth, Team Invitations & Sign-Up**
   - JWT authentication with Argon2 password hashing and strict organization-level isolation.
   - Admin-only **Team Invites** UI to generate one-time invitation tokens and shareable `/?invite=...` sign-up links, plus an invitation registration flow on the login screen.
-  - Light and dark theme support across all pages.
+  - Responsive desktop & mobile layout (slide-out navigation drawer on small screens) with light and dark theme support.
 
 ---
 
@@ -37,7 +37,7 @@ Docs Copilot lets organizations ingest documentation from web URLs, uploaded fil
 | Frontend | React 19, TypeScript, Vite, `react-markdown`, `remark-gfm` |
 | Backend | Python 3.12, FastAPI, Pydantic Settings, SQLAlchemy 2 |
 | Database & Vector Search | PostgreSQL, `pgvector`, `TSVECTOR`, Alembic |
-| Embeddings & Reranking | `sentence-transformers` (`all-MiniLM-L6-v2`, `ms-marco-MiniLM-L-6-v2`), CPU PyTorch |
+| Embeddings & Reranking | `sentence-transformers` (`all-MiniLM-L6-v2`, `ms-marco-MiniLM-L-6-v2`) locally, or remote `GEMINI_API_KEY` / `HF_API_TOKEN` |
 | Document Parsers | `pypdf`, `python-docx`, `openpyxl`, `python-pptx`, `beautifulsoup4` |
 | LLM Provider | Groq (`langchain-groq`) |
 | Authentication | JWT (`PyJWT`), Argon2 (`pwdlib` / `argon2-cffi`) |
@@ -83,14 +83,15 @@ docs-copilot/
 │   │   ├── core/                 # Settings, auth dependencies, password/JWT security
 │   │   ├── db/                   # SQLAlchemy base, session, ORM models
 │   │   ├── schemas/              # Pydantic request/response schemas
-│   │   ├── services/             # Ingestion, file loaders, chunker, retrieval, reranking, LLM
+│   │   ├── services/             # Ingestion, file loaders, chunker, retrieval, reranking, HF/Gemini inference, LLM
 │   │   └── main.py               # FastAPI app, CORS, health & /auth/me endpoints
 │   ├── scripts/
 │   │   ├── bootstrap_admin.py    # Create initial organization & admin user
 │   │   └── ensure_pgvector.py    # Enable pgvector extension before migrations
 │   ├── tests/                    # pytest unit & API tests
 │   ├── alembic.ini
-│   ├── requirements.txt
+│   ├── requirements.txt          # Full local dev dependencies (includes local PyTorch models)
+│   ├── requirements-render.txt   # Slim Render dependencies (no PyTorch; fits 512 MB free tier)
 │   └── .env.example
 ├── frontend/
 │   ├── src/
@@ -101,7 +102,7 @@ docs-copilot/
 │   ├── package.json
 │   └── .env.example
 ├── docker/
-│   ├── backend.Dockerfile        # CPU-only PyTorch + pre-cached HF models + Alembic + Uvicorn
+│   ├── backend.Dockerfile        # Slim Python runtime + Alembic + Uvicorn (requirements-render.txt)
 │   ├── frontend.Dockerfile       # Multi-stage Node build -> Nginx Alpine
 │   └── frontend-nginx.conf.template
 ├── docker-compose.yml            # Local Postgres (pgvector) + backend + frontend
@@ -221,10 +222,13 @@ docker compose exec backend python -m scripts.bootstrap_admin --org-name "My Org
    - **Environment Variable (set before build):** `VITE_API_BASE_URL=https://<your-backend>.onrender.com/api/v1`
 4. **Update CORS & Bootstrap Admin:**
    - Set `CORS_ORIGINS=https://<your-frontend>.onrender.com` on `docs-copilot-api`.
-   - Seed your first admin account via Render Shell (or locally by temporarily setting `DATABASE_URL` to your cloud Postgres URL):
+   - Seed your first admin account via Render Shell (paid plans) or directly from your local machine against the cloud `DATABASE_URL` (for Render Free tier):
 
-   ```bash
-   python -m scripts.bootstrap_admin --org-name "My Organization" --email "admin@company.com" --password "YourStrongPassword123"
+   ```powershell
+   cd backend
+   $env:DATABASE_URL = "postgresql://..."
+   .\venv\Scripts\python.exe -m scripts.bootstrap_admin --org-name "My Organization" --email "admin@company.com" --password "YourStrongPassword123"
+   Remove-Item Env:DATABASE_URL
    ```
 
 *(You can also deploy directly from [render.yaml](render.yaml) via **New → Blueprint** in Render.)*
